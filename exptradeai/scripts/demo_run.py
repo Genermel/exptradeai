@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """End-to-end vertical-slice demo.
 
-Generates synthetic ES 1-minute bars, drives them through ESNQBot, executes
-signals via ExecutionSimulator, records performance metrics, and prints a
-formatted summary.
+Generates synthetic ES 1-minute bars (default) or fetches real market data
+via yfinance, drives them through ESNQBot, executes signals via
+ExecutionSimulator, records performance metrics, and prints a formatted
+summary.
 
 Usage
 -----
-    python -m exptradeai.scripts.demo_run
+    python -m exptradeai.scripts.demo_run            # synthetic data
+    python -m exptradeai.scripts.demo_run --real     # live yfinance data
+    python -m exptradeai.scripts.demo_run --real --symbol NQ=F --period 5d --interval 5m
     exptradeai-demo          # if installed with pip install -e .
+    exptradeai-demo --real
 """
 from __future__ import annotations
 
+import argparse
 import random
 from datetime import datetime, timedelta
 
@@ -19,6 +24,7 @@ from exptradeai.analytics.metrics import PerformanceMetrics
 from exptradeai.bots.es_nq_bot import ESNQBot
 from exptradeai.execution.simulator import ExecutionSimulator, Fill, ClosedTrade
 from exptradeai.feeds.events import BarClose, SignalEvent
+from exptradeai.feeds.yfinance_feed import YFinanceFeed
 
 
 # ── synthetic data ─────────────────────────────────────────────────────────────
@@ -112,14 +118,36 @@ def _row(*cols: str, widths: list[int]) -> str:
 # ── main ───────────────────────────────────────────────────────────────────────
 
 
+def _parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="EXPTradeAI demo runner")
+    p.add_argument("--real", action="store_true", help="Fetch real data via yfinance")
+    p.add_argument("--symbol", default="ES=F", help="yfinance ticker (default: ES=F)")
+    p.add_argument("--period", default="5d", help="Lookback period for yfinance (default: 5d)")
+    p.add_argument("--interval", default="5m", help="Bar interval for yfinance (default: 5m)")
+    return p.parse_args()
+
+
 def main() -> None:
-    symbol = "ES"
-    n_bars = 300
+    args = _parse_args()
 
-    _header(f"EXPTradeAI  |  Vertical Slice Demo  |  {symbol}")
-    print(f"\n  Generating {n_bars} x 1-min synthetic bars (seed=42, start=5500.00)\n")
-
-    bars = generate_bars(symbol, n=n_bars)
+    if args.real:
+        symbol = args.symbol
+        _header(f"EXPTradeAI  |  Live Data Demo  |  {symbol}")
+        print(f"\n  Fetching {args.interval} bars via yfinance  (period={args.period}) ...\n")
+        feed = YFinanceFeed(symbol)
+        bars = feed.fetch(period=args.period, interval=args.interval)
+        if not bars:
+            print("  ERROR: yfinance returned no data. Check symbol and network.\n")
+            return
+        n_bars = len(bars)
+        print(f"  {n_bars} bars loaded  ({bars[0].timestamp:%Y-%m-%d %H:%M} UTC"
+              f"  ->  {bars[-1].timestamp:%Y-%m-%d %H:%M} UTC)\n")
+    else:
+        symbol = "ES"
+        n_bars = 300
+        _header(f"EXPTradeAI  |  Vertical Slice Demo  |  {symbol}")
+        print(f"\n  Generating {n_bars} x 1-min synthetic bars (seed=42, start=5500.00)\n")
+        bars = generate_bars(symbol, n=n_bars)
 
     # ── components ──────────────────────────────────────────────────────────────
     bot = ESNQBot(symbol)
