@@ -1,0 +1,17 @@
+[app]
+debug = false
+log_level = "INFO"
+
+[trading]
+dry_run = true
+default_symbol = "ES"
+symbols = ["ES", "NQ"]
+
+[api]
+host = "0.0.0.0"
+port = 8000
+
+[risk]
+max_positions = 5
+min_reward_risk = 1.5
+cooldown_minutes = 5
